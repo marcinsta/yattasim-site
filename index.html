@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yattasim — the machining puzzle game</title>
+<meta name="description" content="Read the drawing. Pick the right move. Don't ruin the part. Yattasim is a puzzle game about machining judgment — no G-code typing, just decisions.">
+<style>
+  :root{
+    --bg:#0b0e13; --panel:#12161f; --blueprint:#12325e; --ink:#e8edf5;
+    --muted:#93a1b5; --green:#3ddc6e; --amber:#f5a623; --cyan:#4dd8ff;
+    --red:#ff5147; --line:#232b3a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.55;overflow-x:hidden}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 22px}
+
+  /* ---------- hero ---------- */
+  header{padding:84px 0 30px;text-align:center;position:relative}
+  .kicker{letter-spacing:.35em;font-size:12px;color:var(--cyan);text-transform:uppercase}
+  h1{font-size:clamp(52px,9vw,96px);letter-spacing:.06em;font-weight:800;line-height:1.02}
+  h1 .y{color:var(--green)}
+  .tagline{font-size:clamp(18px,3vw,24px);color:var(--muted);max-width:640px;margin:18px auto 0}
+  .tagline b{color:var(--ink)}
+  .cta{display:inline-block;margin-top:30px;padding:13px 30px;border-radius:999px;
+    background:var(--green);color:#06280f;font-weight:700;text-decoration:none;font-size:17px;
+    transition:transform .15s ease, box-shadow .15s ease}
+  .cta:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(61,220,110,.35)}
+  .cta-note{display:block;margin-top:10px;color:var(--muted);font-size:13px}
+
+  /* ---------- blueprint stage ---------- */
+  .stage{margin:44px auto 10px;background:linear-gradient(160deg,#143a6e,#0e2a52);
+    border:1px solid #2a4d85;border-radius:20px;padding:18px 10px 6px;
+    box-shadow:0 30px 70px rgba(0,0,0,.5)}
+  .stage svg{width:100%;height:auto;display:block}
+  .stage-caption{text-align:center;color:#bcd2f2;font-size:13px;padding:4px 0 14px;letter-spacing:.14em}
+
+  /* envelope engraving animation */
+  .engrave{stroke:var(--green);stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:1200;stroke-dashoffset:1200;animation:draw 7s ease-in-out infinite}
+  .engrave-flap{stroke:var(--green);stroke-width:5;fill:none;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:420;stroke-dashoffset:420;animation:drawFlap 7s ease-in-out infinite}
+  @keyframes draw{0%{stroke-dashoffset:1200}45%{stroke-dashoffset:0}88%{stroke-dashoffset:0;opacity:1}
+    96%,100%{stroke-dashoffset:0;opacity:0}}
+  @keyframes drawFlap{0%,45%{stroke-dashoffset:420;opacity:1}68%{stroke-dashoffset:0}
+    88%{stroke-dashoffset:0;opacity:1}96%,100%{stroke-dashoffset:0;opacity:0}}
+  .tool-glow{fill:rgba(61,220,110,.25);animation:pulse 1s ease-in-out infinite alternate}
+  @keyframes pulse{from{r:16}to{r:23}}
+  .spark{stroke:#ffd76a;stroke-width:3;stroke-linecap:round;opacity:0;animation:spark .7s linear infinite}
+  @keyframes spark{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+
+  /* ---------- tiles ---------- */
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:56px 0 8px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;
+    transition:transform .18s ease,border-color .18s ease}
+  .tile:hover{transform:translateY(-4px);border-color:var(--green)}
+  .tile h3{font-size:19px;margin-bottom:2px}
+  .tile .detail{color:var(--muted);font-size:15px}
+  .tile .gcode{color:var(--cyan);font-size:13px;margin-top:8px}
+  .tile.bad:hover{border-color:var(--red)}
+  .tile .verdict{margin-top:10px;font-size:14px;color:var(--muted)}
+  .tile.good .verdict{color:var(--green)}
+  .tile.bad .verdict{color:var(--red)}
+
+  /* ---------- sections ---------- */
+  section{padding:64px 0 8px}
+  h2{font-size:clamp(28px,4.5vw,40px);font-weight:800;margin-bottom:14px}
+  .lead{color:var(--muted);font-size:18px;max-width:720px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:30px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .card h3{margin-bottom:8px;font-size:18px}
+  .card p{color:var(--muted);font-size:15px}
+  .card .icon{height:54px;margin-bottom:12px}
+
+  /* pocket milling mini-animation */
+  .mill-path{stroke:var(--green);stroke-width:13;fill:none;stroke-linecap:round;opacity:.85;
+    stroke-dasharray:560;stroke-dashoffset:560;animation:mill 6s ease-in-out infinite}
+  @keyframes mill{0%{stroke-dashoffset:560}55%{stroke-dashoffset:0}88%{stroke-dashoffset:0;opacity:.85}
+    96%,100%{stroke-dashoffset:0;opacity:0}}
+  .dro{animation:droBlink 1.6s steps(2) infinite}
+  @keyframes droBlink{50%{opacity:.35}}
+
+  .levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:30px}
+  .level{border-radius:16px;padding:22px;border:1px solid var(--line);background:var(--panel)}
+  .level .num{color:var(--cyan);font-size:13px;letter-spacing:.25em}
+  .level h3{font-size:21px;margin:6px 0}
+  .level p{color:var(--muted);font-size:15px}
+
+  footer{padding:70px 0 46px;text-align:center;color:var(--muted);font-size:14px}
+  footer .big{font-size:clamp(24px,4vw,34px);color:var(--ink);font-weight:800;margin-bottom:16px}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="kicker">A machining puzzle game</div>
+  <h1><span class="y">Y</span>ATTASIM</h1>
+  <p class="tagline">Read the drawing. Pick the right move. <b>Don't ruin the part.</b>
+  No typing G-code — just the judgment calls a machinist makes, one tile at a time.</p>
+  <a class="cta" href="#levels">Coming soon to iOS</a>
+  <span class="cta-note">Now in TestFlight · puzzle genre, machining flavour</span>
+</header>
+
+<div class="wrap">
+  <div class="stage">
+    <!-- Animated blueprint: envelope engraving, tool follows the path -->
+    <svg viewBox="0 0 900 470" role="img" aria-label="Animated technical drawing of an envelope being engraved">
+      <defs>
+        <pattern id="grid" width="45" height="45" patternUnits="userSpaceOnUse">
+          <path d="M45 0H0V45" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
+        </pattern>
+        <path id="envPath" d="M225 340 H675 V130 H225 Z"/>
+        <path id="flapPath" d="M225 130 L450 245 L675 130"/>
+      </defs>
+      <rect width="900" height="470" fill="url(#grid)"/>
+      <!-- stock outline -->
+      <rect x="90" y="55" width="720" height="360" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="2.5"/>
+      <!-- dimensions -->
+      <g stroke="#f5a623" stroke-width="1.6" fill="#f5a623" font-family="ui-monospace,Menlo,monospace" font-size="19" font-weight="700">
+        <line x1="90" y1="30" x2="810" y2="30"/><path d="M90 30 l14 -5 v10 z"/><path d="M810 30 l-14 -5 v10 z"/>
+        <text x="450" y="24" text-anchor="middle" stroke="none">100</text>
+        <line x1="225" y1="445" x2="675" y2="445"/><path d="M225 445 l14 -5 v10 z"/><path d="M675 445 l-14 -5 v10 z"/>
+        <text x="450" y="466" text-anchor="middle" stroke="none">50</text>
+        <line x1="845" y1="130" x2="845" y2="340"/><path d="M845 130 l-5 14 h10 z"/><path d="M845 340 l-5 -14 h10 z"/>
+        <text x="866" y="242" text-anchor="middle" stroke="none" transform="rotate(-90 866 242)">30</text>
+      </g>
+      <!-- centre lines -->
+      <g stroke="rgba(255,255,255,.45)" stroke-width="1.4" stroke-dasharray="16 6 3 6">
+        <line x1="450" y1="95" x2="450" y2="375"/>
+        <line x1="185" y1="235" x2="715" y2="235"/>
+      </g>
+      <!-- target outline -->
+      <use href="#envPath" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="2.5"/>
+      <use href="#flapPath" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="2.5"/>
+      <!-- engraved groove drawing itself -->
+      <use href="#envPath" class="engrave"/>
+      <use href="#flapPath" class="engrave-flap"/>
+      <!-- tool: glow, body, sparks; follows outline then flap -->
+      <g>
+        <circle class="tool-glow" r="18"/>
+        <circle r="11" fill="#cfd6e2" stroke="#5a6577" stroke-width="3"/>
+        <circle r="3.5" fill="#39424f"/>
+        <g>
+          <line class="spark" x1="0" y1="0" x2="-16" y2="12"/>
+          <line class="spark" x1="0" y1="0" x2="14" y2="15" style="animation-delay:.22s"/>
+          <line class="spark" x1="0" y1="0" x2="2" y2="19" style="animation-delay:.45s"/>
+        </g>
+        <animateMotion dur="7s" repeatCount="indefinite"
+          keyPoints="0;1;1" keyTimes="0;0.68;1" calcMode="linear">
+          <mpath href="#toolRoute"/>
+        </animateMotion>
+      </g>
+      <path id="toolRoute" d="M225 340 H675 V130 H225 V340 M225 130 L450 245 L675 130" fill="none" stroke="none"/>
+      <text x="450" y="235" text-anchor="middle" fill="rgba(255,255,255,.85)"
+        font-family="ui-monospace,Menlo,monospace" font-size="17" font-weight="700">ENGRAVE · DEPTH 1.0</text>
+    </svg>
+    <div class="stage-caption mono">LEVEL 1 · THE ENVELOPE · TOP VIEW · UNITS MM</div>
+  </div>
+
+  <!-- tile choice -->
+  <div class="tiles">
+    <div class="tile good">
+      <h3>Rapid move</h3><div class="detail">to X25 Y20 · Z10</div>
+      <div class="gcode mono">G0 X25 Y20</div>
+      <div class="verdict">✓ Clear of the stock, right where you want to start.</div>
+    </div>
+    <div class="tile bad">
+      <h3>Rapid move</h3><div class="detail">to X25 Y20 · Z0</div>
+      <div class="gcode mono">G0 X25 Y20 Z0</div>
+      <div class="verdict">✗ Crash — a rapid at Z0 ploughs through the part.</div>
+    </div>
+    <div class="tile bad">
+      <h3>Plunge</h3><div class="detail">to Z-5 · F200</div>
+      <div class="gcode mono">G1 Z-5 F200</div>
+      <div class="verdict">✗ Five times too deep. The drawing said 1.0.</div>
+    </div>
+    <div class="tile bad">
+      <h3>Line cut</h3><div class="detail">to X85 Y20 · F400</div>
+      <div class="gcode mono">G1 X85 Y20 F400</div>
+      <div class="verdict">✗ Overshoots the corner by 10&nbsp;mm.</div>
+    </div>
+  </div>
+  <p style="text-align:center;color:var(--muted);margin-top:14px">
+    Every step, three or four tiles. One is right. Pick wrong and the cut executes — you watch the damage, then rewind.</p>
+</div>
+
+<section class="wrap">
+  <h2>A puzzle game in machining clothes</h2>
+  <p class="lead">You don't need to know what G-code is. You need to read a blueprint,
+  picture what a spinning tool will do, and not scrap the part. The machining is real —
+  rapids, plunges, stepovers, tool-radius offset — but it's taught one decision at a time.</p>
+  <div class="grid">
+    <div class="card">
+      <svg class="icon" viewBox="0 0 120 60">
+        <rect x="6" y="8" width="108" height="44" rx="4" fill="none" stroke="#93a1b5" stroke-width="2"/>
+        <path class="mill-path" d="M28 38 H92 M92 24 H28"/>
+        <rect x="20" y="16" width="80" height="28" fill="none" stroke="#4dd8ff" stroke-width="1.6" stroke-dasharray="5 4"/>
+      </svg>
+      <h3>Watch it cut</h3>
+      <p>A live 3D simulation removes material as the tool moves. Fresh cuts flash bright green; gouges stay gouged until you rewind.</p>
+    </div>
+    <div class="card">
+      <svg class="icon" viewBox="0 0 120 60">
+        <rect x="8" y="6" width="104" height="48" rx="6" fill="#0e2a52" stroke="#2a4d85"/>
+        <text x="18" y="26" fill="#3ddc6e" font-family="ui-monospace,Menlo,monospace" font-size="14" font-weight="700">X&nbsp;&nbsp;35.0</text>
+        <text x="18" y="44" fill="#3ddc6e" font-family="ui-monospace,Menlo,monospace" font-size="14" font-weight="700">Z&nbsp;&nbsp;-4.0</text>
+        <circle class="dro" cx="100" cy="18" r="4" fill="#3ddc6e"/>
+      </svg>
+      <h3>Read the drawing</h3>
+      <p>Every level starts from a blueprint with real dimensions, a live tool trace, and a DRO readout — position is never a guess.</p>
+    </div>
+    <div class="card">
+      <svg class="icon" viewBox="0 0 120 60">
+        <text x="60" y="42" text-anchor="middle" font-size="34" fill="#f5a623">★★★</text>
+      </svg>
+      <h3>Chase the perfect part</h3>
+      <p>Verification diffs your part against the drawing — green on spec, red gouged, blue left behind. Three stars means zero mistakes.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="levels">
+  <h2>Levels</h2>
+  <p class="lead">Each level teaches one new judgment, then combines them.</p>
+  <div class="levels">
+    <div class="level">
+      <div class="num mono">LEVEL 1 · TUTORIAL</div>
+      <h3>The Envelope</h3>
+      <p>Engrave an envelope, flap and all. Travel above, plunge shallow, follow the line, lift before you move.</p>
+    </div>
+    <div class="level">
+      <div class="num mono">LEVEL 2</div>
+      <h3>The Pocket</h3>
+      <p>Mill a 40×20 pocket with a Ø10 tool. The centre travels inset from every wall — step over one tool width, no more.</p>
+    </div>
+    <div class="level">
+      <div class="num mono">COMING</div>
+      <h3>More parts</h3>
+      <p>Two depths, slots, arcs, tool changes — and a daily part. In development now.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="wrap">
+  <div class="big">Travel above. Cut below.<br>Don't ruin the part.</div>
+  <a class="cta" href="#levels">Coming soon to iOS</a>
+  <p style="margin-top:26px">Yattasim · a Bitsunleashed game · <span class="mono">G0 Z10</span> and out.</p>
+</footer>
+
+</body>
+</html>
